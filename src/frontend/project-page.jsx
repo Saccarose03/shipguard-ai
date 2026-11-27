@@ -69,6 +69,7 @@ const ProjectRadarApp = () => {
   const [selectedSpace, setSelectedSpace] = useState(null);
   const [releaseName, setReleaseName] = useState('Sprint Release Readiness');
   const [loading, setLoading] = useState(true);
+  const [seeding, setSeeding] = useState(false);
   const [busyIssue, setBusyIssue] = useState(null);
   const [publishing, setPublishing] = useState(false);
   const [publishedPage, setPublishedPage] = useState(null);
@@ -111,6 +112,21 @@ const ProjectRadarApp = () => {
       setErrorMsg(err?.message || `Failed to enrich ${issueKey}`);
     } finally {
       setBusyIssue(null);
+    }
+  };
+
+  const handleSeedDemo = async () => {
+    setSeeding(true);
+    setBannerMsg(null);
+    setErrorMsg(null);
+    try {
+      const res = await invoke('seedDemoIssues');
+      setBannerMsg(res.message);
+      await loadAll();
+    } catch (err) {
+      setErrorMsg(err?.message || 'Failed to seed demo sprint issues.');
+    } finally {
+      setSeeding(false);
     }
   };
 
@@ -230,9 +246,14 @@ const ProjectRadarApp = () => {
                 {report?.projectKey}.
               </Text>
             </Stack>
-            <Button appearance="subtle" onClick={loadAll} isDisabled={loading}>
-              {loading ? 'Refreshing...' : 'Refresh Audit'}
-            </Button>
+            <Inline space="space.100" alignBlock="center">
+              <Button appearance="default" onClick={handleSeedDemo} isDisabled={seeding || loading}>
+                {seeding ? 'Creating 5 Issues...' : 'Load Demo Sprint'}
+              </Button>
+              <Button appearance="subtle" onClick={loadAll} isDisabled={loading}>
+                {loading ? 'Refreshing...' : 'Refresh Audit'}
+              </Button>
+            </Inline>
           </Inline>
 
           {report && (
@@ -262,8 +283,22 @@ const ProjectRadarApp = () => {
       )}
 
       {bannerMsg && (
-        <SectionMessage appearance="success" title="Context Enriched">
+        <SectionMessage appearance="success" title="ShipGuard Updated">
           <Text>{bannerMsg}</Text>
+        </SectionMessage>
+      )}
+
+      {report && report.totalIssues === 0 && (
+        <SectionMessage appearance="information" title="This Jira project has no issues yet">
+          <Stack space="space.100">
+            <Text>
+              Click below to automatically create 5 realistic sprint issues (mixing missing-context
+              risks and ready tickets) so you can test ShipGuard AI immediately.
+            </Text>
+            <Button appearance="primary" onClick={handleSeedDemo} isDisabled={seeding}>
+              {seeding ? 'Creating 5 Sample Issues...' : 'Load 5 Sample Sprint Issues'}
+            </Button>
+          </Stack>
         </SectionMessage>
       )}
 

@@ -171,6 +171,142 @@ resolver.define('publishReport', async ({ payload, context }) => {
   return publishConfluenceReport(projectKey, payload?.spaceKey, payload?.releaseName);
 });
 
+function toAdfDoc(paragraphs) {
+  return {
+    type: 'doc',
+    version: 1,
+    content: paragraphs.map((text) => ({
+      type: 'paragraph',
+      content: [{ type: 'text', text }],
+    })),
+  };
+}
+
+resolver.define('seedDemoIssues', async ({ context }) => {
+  const projectKey = context?.extension?.project?.key;
+  if (!projectKey) throw new Error('Could not resolve current Jira project key.');
+
+  // Discover available issue types in this project so it works in any Scrum/Kanban project
+  let taskType = 'Task';
+  let bugType = 'Task';
+  let storyType = 'Task';
+  try {
+    const projRes = await api.asUser().requestJira(route`/rest/api/3/project/${projectKey}`, {
+      headers: { Accept: 'application/json' },
+    });
+    if (projRes.ok) {
+      const proj = await projRes.json();
+      const nonSub = (proj.issueTypes || []).filter((t) => !t.subtask);
+      const findByName = (name) => nonSub.find((t) => t.name.toLowerCase() === name)?.name;
+      taskType = findByName('task') || nonSub[0]?.name || 'Task';
+      bugType = findByName('bug') || taskType;
+      storyType = findByName('story') || taskType;
+    }
+  } catch (_) {}
+
+  // Optionally assign well-scoped demo tickets to the current user
+  let myAccountId = null;
+  try {
+    const meRes = await api.asUser().requestJira(route`/rest/api/3/myself`, {
+      headers: { Accept: 'application/json' },
+    });
+    if (meRes.ok) {
+      const me = await meRes.json();
+      myAccountId = me.accountId || null;
+    }
+  } catch (_) {}
+
+  const samples = [
+    {
+      issuetype: bugType,
+      priority: 'High',
+      assignMe: false,
+      summary: 'Fix checkout webhook timeout on payment retry',
+      description: ['Webhook fails sometimes under retry load.'],
+      labels: ['checkout', 'production-risk'],
+    },
+    {
+      issuetype: storyType,
+      priority: 'High',
+      assignMe: false,
+      summary: 'Add SSO SAML login for enterprise workspaces',
+      description: ['Need SAML login ready before Friday release cut.'],
+      labels: ['auth', 'enterprise'],
+    },
+    {
+      issuetype: taskType,
+      priority: 'Medium',
+      assignMe: true,
+      summary: 'Migrate billing invoice PDF worker to async queue',
+      description: [
+        'Move invoice PDF generation off the main web request path into an async worker queue to prevent P99 timeout spikes during end-of-month billing runs and improve API resilience.',
+      ],
+      labels: ['billing', 'performance'],
+    },
+    {
+      issuetype: storyType,
+      priority: 'Medium',
+      assignMe: true,
+      summary: 'Export sprint release readiness metrics as CSV',
+      description: [
+        'Allow engineering managers to download live sprint audit scores as a clean CSV report for weekly release sign-off reviews.',
+        'Acceptance Criteria: Given an authenticated Jira user, when clicking Export CSV, a valid UTF-8 file downloads with issue key, readiness score, and missing checks.',
+        'QA Test Plan: Run unit tests for CSV escaping and verify download behavior in Chrome and Edge.',
+      ],
+      labels: ['analytics', 'shipguard-reviewed'],
+    },
+    {
+      issuetype: taskType,
+      priority: 'Low',
+      assignMe: true,
+      summary: 'Update Jira REST API v3 rate-limit documentation',
+      description: [
+        'Document updated burst quotas, retry-after backoff headers, and webhook idempotency keys for external developer integrations.',
+        'Acceptance Criteria: All public API reference tables list updated limits and code samples pass lint.',
+        'Testing & Verification: Verified markdown rendering and broken-link check on staging docs.',
+      ],
+      labels: ['docs', 'shipguard-reviewed'],
+    },
+  ];
+
+  const createdKeys = [];
+  for (const s of samples) {
+    const fields = {
+      project: { key: projectKey },
+      summary: s.summary,
+      issuetype: { name: s.issuetype },
+      description: toAdfDoc(s.description),
+      labels: s.labels,
+    };
+    if (s.assignMe && myAccountId) {
+      fields.assignee = { id: myAccountId };
+    }
+    // Try with priority first; if project screen hides priority, retry without priority
+    let res = await api.asUser().requestJira(route`/rest/api/3/issue`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fields: { ...fields, priority: { name: s.priority } } }),
+    });
+    if (!res.ok) {
+      res = await api.asUser().requestJira(route`/rest/api/3/issue`, {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields }),
+      });
+    }
+    if (res.ok) {
+      const created = await res.json();
+      createdKeys.push(created.key);
+    }
+  }
+
+  return {
+    createdCount: createdKeys.length,
+    createdKeys,
+    message: `Created ${createdKeys.length} sample sprint issues (${createdKeys.join(', ')}) in ${projectKey}!`,
+  };
+});
+
 export const handler = resolver.getDefinitions();
 
 // =====================================================
