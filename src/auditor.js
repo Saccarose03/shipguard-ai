@@ -183,7 +183,7 @@ export function auditProjectIssues(projectKey, issues) {
   let verdict = 'READY TO SHIP';
   let verdictTone = 'success';
   if (confidenceScore < 60 || openHighBugs >= 2) {
-    verdict = 'HOLD RELEASE — FIX BLOCKERS';
+    verdict = 'HOLD RELEASE';
     verdictTone = 'removed';
   } else if (confidenceScore < 80 || openHighBugs === 1) {
     verdict = 'SHIP WITH CAUTION';

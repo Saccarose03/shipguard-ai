@@ -48,8 +48,15 @@ const kpiStyle = xcss({
   borderColor: 'color.border',
   borderStyle: 'solid',
   borderWidth: 'border.width',
-  minWidth: '165px',
+  minWidth: '210px',
 });
+
+function formatSpaceLabel(sp) {
+  if (!sp) return '';
+  return String(sp.key || '').startsWith('~')
+    ? `${sp.name} (Personal Space)`
+    : `${sp.name} (${sp.key})`;
+}
 
 function riskAppearance(level) {
   if (level === 'READY') return 'success';
@@ -59,8 +66,7 @@ function riskAppearance(level) {
 
 function barAppearance(score) {
   if (score >= 80) return 'success';
-  if (score >= 60) return 'default';
-  return 'inverse';
+  return 'default';
 }
 
 const ProjectRadarApp = () => {
@@ -87,7 +93,7 @@ const ProjectRadarApp = () => {
       setReport(auditData);
       setSpaces(spaceList || []);
       if (spaceList && spaceList.length && !selectedSpace) {
-        setSelectedSpace({ label: `${spaceList[0].name} (${spaceList[0].key})`, value: spaceList[0].key });
+        setSelectedSpace({ label: formatSpaceLabel(spaceList[0]), value: spaceList[0].key });
       }
     } catch (err) {
       setErrorMsg(err?.message || 'Failed to load Jira project readiness audit.');
@@ -366,7 +372,7 @@ const ProjectRadarApp = () => {
                   value={selectedSpace}
                   onChange={(opt) => setSelectedSpace(opt)}
                   options={spaces.map((sp) => ({
-                    label: `${sp.name} (${sp.key})`,
+                    label: formatSpaceLabel(sp),
                     value: sp.key,
                   }))}
                 />

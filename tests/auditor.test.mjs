@@ -65,7 +65,7 @@ const proj = auditProjectIssues('PROJ', [weakIssue, strongIssue]);
 assert.equal(proj.totalIssues, 2);
 assert.equal(proj.openHighBugs, 1);
 assert.equal(proj.confidenceScore, 42);
-assert.equal(proj.verdict, 'HOLD RELEASE — FIX BLOCKERS');
+assert.equal(proj.verdict, 'HOLD RELEASE');
 
 const comment = buildEnrichmentAdfComment(a1);
 assert.equal(comment.type, 'doc');
