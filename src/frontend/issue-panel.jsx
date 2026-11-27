@@ -134,9 +134,13 @@ const IssueShieldPanel = () => {
               ))}
             </Stack>
 
-            {audit.score < 90 && (
+            {(!audit.labels?.includes('shipguard-reviewed') || audit.assignee === 'Unassigned') && (
               <Button appearance="primary" onClick={handleAutoFix} isDisabled={fixing}>
-                {fixing ? 'Adding Context...' : 'Auto-Add Acceptance Criteria & QA Checklist'}
+                {fixing
+                  ? 'Fixing Context...'
+                  : audit.labels?.includes('shipguard-reviewed')
+                    ? 'Assign Me as Owner'
+                    : 'Auto-Fix Context & Assign Owner'}
               </Button>
             )}
           </>

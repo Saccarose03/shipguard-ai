@@ -43,21 +43,22 @@ async function fetchIssueByKey(issueKey) {
 async function enrichIssueInJira(issueKey) {
   const issue = await fetchIssueByKey(issueKey);
   const before = auditSingleIssue(issue);
-  const body = buildEnrichmentAdfComment(before);
-
-  const commentRes = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}/comment`, {
-    method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ body }),
-  });
-  if (!commentRes.ok) {
-    const errText = await commentRes.text();
-    throw new Error(`Failed adding comment (${commentRes.status}): ${errText.slice(0, 200)}`);
-  }
-
-  // Add shipguard-reviewed label cleanly without overwriting existing labels
   const existingLabels = Array.isArray(issue.fields?.labels) ? issue.fields.labels : [];
+  const actionsTaken = [];
+
+  // 1. Add Acceptance Criteria & QA Checklist comment once (avoid duplicates)
   if (!existingLabels.includes('shipguard-reviewed')) {
+    const body = buildEnrichmentAdfComment(before);
+    const commentRes = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}/comment`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ body }),
+    });
+    if (!commentRes.ok) {
+      const errText = await commentRes.text();
+      throw new Error(`Failed adding comment (${commentRes.status}): ${errText.slice(0, 200)}`);
+    }
+
     await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}`, {
       method: 'PUT',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -65,16 +66,42 @@ async function enrichIssueInJira(issueKey) {
         update: { labels: [{ add: 'shipguard-reviewed' }] },
       }),
     });
+    actionsTaken.push('added Acceptance Criteria & QA Checklist');
+  }
+
+  // 2. If unassigned, assign to current user so ownership gap is closed cleanly
+  if (!issue.fields?.assignee) {
+    try {
+      const meRes = await api.asUser().requestJira(route`/rest/api/3/myself`, {
+        headers: { Accept: 'application/json' },
+      });
+      if (meRes.ok) {
+        const me = await meRes.json();
+        if (me.accountId) {
+          const assignRes = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}/assignee`, {
+            method: 'PUT',
+            headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+            body: JSON.stringify({ accountId: me.accountId }),
+          });
+          if (assignRes.ok) {
+            actionsTaken.push(`assigned owner (${me.displayName || 'you'})`);
+          }
+        }
+      }
+    } catch (_) {}
   }
 
   const refreshed = await fetchIssueByKey(issueKey);
   const after = auditSingleIssue(refreshed);
+  const summaryAction = actionsTaken.length
+    ? actionsTaken.join(' and ')
+    : 'verified existing context';
   return {
     issueKey,
     previousScore: before.score,
     newScore: after.score,
     audit: after,
-    message: `Added Acceptance Criteria & QA Checklist to ${issueKey}. Readiness jumped from ${before.score}% to ${after.score}%!`,
+    message: `Updated ${issueKey}: ${summaryAction}. Readiness moved from ${before.score}% to ${after.score}%!`,
   };
 }
 

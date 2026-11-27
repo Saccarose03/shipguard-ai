@@ -205,18 +205,30 @@ const ProjectRadarApp = () => {
         },
         {
           key: 'action',
-          content:
-            it.score < 85 ? (
-              <Button
-                appearance="primary"
-                isDisabled={busyIssue === it.key}
-                onClick={() => handleEnrich(it.key)}
-              >
-                {busyIssue === it.key ? 'Fixing...' : 'Auto-Fix Context'}
-              </Button>
-            ) : (
-              <Lozenge appearance="success">Verified</Lozenge>
-            ),
+          content: (() => {
+            const hasReviewed = Array.isArray(it.labels) && it.labels.includes('shipguard-reviewed');
+            const missingOwner = it.assignee === 'Unassigned';
+            const canAutoFix = !hasReviewed || missingOwner;
+            if (canAutoFix && it.score < 95) {
+              return (
+                <Button
+                  appearance="primary"
+                  isDisabled={busyIssue === it.key}
+                  onClick={() => handleEnrich(it.key)}
+                >
+                  {busyIssue === it.key
+                    ? 'Fixing...'
+                    : hasReviewed && missingOwner
+                      ? 'Assign Me'
+                      : 'Auto-Fix Context'}
+                </Button>
+              );
+            }
+            if (it.isOpenHighBug) {
+              return <Lozenge appearance="moved">Resolve Bug</Lozenge>;
+            }
+            return <Lozenge appearance="success">Verified</Lozenge>;
+          })(),
         },
       ],
     }));
