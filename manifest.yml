@@ -1,0 +1,154 @@
+app:
+  id: ari:cloud:ecosystem::app/17d6bb56-9a2f-4a40-8b3c-de8f5e8f690f
+  runtime:
+    name: nodejs22.x
+
+modules:
+  jira:projectPage:
+    - key: shipguard-project-radar
+      resource: project-page-ui
+      resolver:
+        function: main-resolver
+      render: native
+      title: ShipGuard AI
+
+  jira:issuePanel:
+    - key: shipguard-issue-shield
+      resource: issue-panel-ui
+      resolver:
+        function: main-resolver
+      render: native
+      title: ShipGuard Context Check
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+
+  rovo:agent:
+    - key: shipguard-copilot
+      name: ShipGuard Copilot
+      description: AI Release Readiness Copilot that audits Jira sprints and issues
+        for missing context, enriches tickets with Acceptance Criteria & QA
+        checklists, and publishes Confluence Release Reports.
+      prompt: >
+        You are ShipGuard Copilot, an expert engineering release manager built
+        for Atlassian Jira and Confluence. Your mission is to help teams build
+        with complete context and ship with confidence. When asked about a
+        project's release readiness or sprint health, invoke
+        `audit-project-readiness` with the projectKey. When asked to inspect a
+        specific Jira issue, invoke `audit-issue-context` with the issueKey.
+        When asked to fix missing context or add Acceptance Criteria / QA steps
+        to an issue, invoke `auto-enrich-issue`. When asked to publish a release
+        readiness report to Confluence, invoke `publish-release-report`. Always
+        report the exact Ship Confidence Score (0-100%), highlight top blockers
+        clearly, and suggest concrete next steps.
+      conversationStarters:
+        - Audit release readiness for my current Jira project
+        - Check if issue PROJ-1 has enough context to ship
+        - Add Acceptance Criteria and QA checklist to PROJ-1
+        - Publish a Release Readiness Report to Confluence
+      actions:
+        - audit-project-readiness
+        - audit-issue-context
+        - auto-enrich-issue
+        - publish-release-report
+
+  rovo:mcp:
+    - key: shipguard-mcp
+      name: ShipGuard Release Gate MCP
+      tools:
+        - audit-project-readiness
+        - audit-issue-context
+        - auto-enrich-issue
+        - publish-release-report
+
+  action:
+    - key: audit-project-readiness
+      name: Audit Project Release Readiness
+      function: act-audit-project
+      actionVerb: GET
+      description: Scans active Jira issues in a project and returns the Ship
+        Confidence Score (0-100%), high-risk blockers, and missing-context
+        breakdown.
+      inputs:
+        projectKey:
+          title: Project Key
+          type: string
+          required: true
+          description: The Jira project key (for example, PROJ or KAN).
+
+    - key: audit-issue-context
+      name: Audit Single Issue Context
+      function: act-audit-issue
+      actionVerb: GET
+      description: Deep-audits a single Jira issue across 6 engineering readiness
+        criteria (description, acceptance criteria, owner, QA plan, risk,
+        freshness) and returns a 0-100 readiness score.
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: The Jira issue key (for example, PROJ-12).
+
+    - key: auto-enrich-issue
+      name: Auto-Enrich Issue Context
+      function: act-enrich-issue
+      actionVerb: UPDATE
+      description: Posts a tailored Acceptance Criteria & QA Verification Checklist
+        comment onto a Jira issue and adds the shipguard-reviewed label to
+        improve release readiness.
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: The Jira issue key to enrich (for example, PROJ-12).
+
+    - key: publish-release-report
+      name: Publish Release Report to Confluence
+      function: act-publish-report
+      actionVerb: CREATE
+      description: Generates and publishes a structured ShipGuard Release Readiness
+        Report page to a Confluence space based on live Jira project audit data.
+      inputs:
+        projectKey:
+          title: Project Key
+          type: string
+          required: true
+          description: The Jira project key to audit (for example, PROJ).
+        spaceKey:
+          title: Confluence Space Key
+          type: string
+          required: false
+          description: Optional Confluence space key. If omitted, uses the first available
+            Confluence space.
+        releaseName:
+          title: Release Name
+          type: string
+          required: false
+          description: Optional release label (for example, v2.4 Sprint Release).
+
+  function:
+    - key: main-resolver
+      handler: index.handler
+    - key: act-audit-project
+      handler: index.auditProjectReadiness
+    - key: act-audit-issue
+      handler: index.auditIssueContext
+    - key: act-enrich-issue
+      handler: index.autoEnrichIssue
+    - key: act-publish-report
+      handler: index.publishReleaseReport
+
+resources:
+  - key: project-page-ui
+    path: src/frontend/project-page.jsx
+  - key: issue-panel-ui
+    path: src/frontend/issue-panel.jsx
+
+permissions:
+  scopes:
+    - read:jira-work
+    - read:jira-user
+    - write:jira-work
+    - read:space:confluence
+    - read:page:confluence
+    - write:page:confluence
